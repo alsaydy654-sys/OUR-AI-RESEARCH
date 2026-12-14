@@ -110,7 +110,7 @@ export default function ProgressScreen({ jobId, onNavigate }: Props) {
           if (lastEventId) headers['Last-Event-ID'] = lastEventId;
 
           const response = await fetch(
-            `${supabaseUrl.replace(/\\/$/, '')}/functions/v1/research-events/${encodeURIComponent(jobId)}`,
+            `${supabaseUrl.replace(/\/$/, '')}/functions/v1/research-events/${encodeURIComponent(jobId)}`,
             { method: 'GET', headers, signal: controller.signal },
           );
           if (!response.ok || !response.body) {
@@ -128,14 +128,14 @@ export default function ProgressScreen({ jobId, onNavigate }: Props) {
             if (done) break;
             buffer += decoder.decode(value, { stream: true });
 
-            let boundary = buffer.indexOf('\\n\\n');
+            let boundary = buffer.indexOf('\n\n');
             while (boundary !== -1) {
               const block = buffer.slice(0, boundary);
               buffer = buffer.slice(boundary + 2);
               let eventName = 'message';
               const dataLines: string[] = [];
 
-              for (const line of block.split(/\\r?\\n/)) {
+              for (const line of block.split(/\r?\n/)) {
                 if (line.startsWith('id:')) lastEventId = line.slice(3).trim();
                 else if (line.startsWith('event:')) eventName = line.slice(6).trim();
                 else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
@@ -143,7 +143,7 @@ export default function ProgressScreen({ jobId, onNavigate }: Props) {
 
               if (dataLines.length > 0) {
                 try {
-                  applyEvent(eventName, JSON.parse(dataLines.join('\\n')) as Record<string, unknown>);
+                  applyEvent(eventName, JSON.parse(dataLines.join('\n')) as Record<string, unknown>);
                 } catch {
                   // Ignore malformed individual events; reconnect/replay will restore the latest snapshot.
                 }
@@ -155,7 +155,7 @@ export default function ProgressScreen({ jobId, onNavigate }: Props) {
                 await loadSourceRuns();
                 break;
               }
-              boundary = buffer.indexOf('\\n\\n');
+              boundary = buffer.indexOf('\n\n');
             }
           }
 
