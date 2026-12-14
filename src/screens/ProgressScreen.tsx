@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '@/lib/supabase';
 import { STAGES } from '@/lib/researchEngine';
 import type { ResearchJob, SourceRun } from '@/lib/types';
 import {
@@ -46,25 +46,139 @@ export default function ProgressScreen({ jobId, onNavigate }: Props) {
 
   useEffect(() => {
     let active = true;
+    let lastEventId = '';
+    let retryDelay = 1000;
+    const controller = new AbortController();
 
-    const poll = async () => {
-      const jobData = await loadJob();
+    const applyEvent = (eventName: string, payload: Record<string, unknown>) => {
+      if (eventName === 'progress' || eventName === 'replay') {
+        setJob((current) => current ? {
+          ...current,
+          status: typeof payload.status === 'string' ? payload.status as ResearchJob['status'] : current.status,
+          current_stage: typeof payload.stage === 'number' ? payload.stage : current.current_stage,
+          progress_percent: typeof payload.progressPercent === 'number' ? payload.progressPercent : current.progress_percent,
+          error_summary: typeof payload.error === 'string' ? payload.error : current.error_summary,
+        } : current);
+      }
+
+      if (eventName === 'source_update' && typeof payload.sourceRunId === 'string') {
+        const sourceRunId = payload.sourceRunId;
+        setSourceRuns((current) => {
+          const existing = current.find((run) => run.id === sourceRunId);
+          const updated: SourceRun = {
+            id: sourceRunId,
+            research_job_id: jobId,
+            source_name: typeof payload.sourceName === 'string' ? payload.sourceName : 'مصدر غير معروف',
+            action_name: existing?.action_name || '',
+            status: typeof payload.sourceStatus === 'string' ? payload.sourceStatus as SourceRun['status'] : 'idle',
+            started_at: existing?.started_at || null,
+            completed_at: existing?.completed_at || null,
+            result_count: typeof payload.sourceCount === 'number' ? payload.sourceCount : 0,
+            error_code: existing?.error_code || null,
+            error_message: typeof payload.error === 'string' ? payload.error : null,
+            created_at: existing?.created_at || (typeof payload.timestamp === 'string' ? payload.timestamp : new Date().toISOString()),
+          };
+          return existing
+            ? current.map((run) => run.id === sourceRunId ? updated : run)
+            : [...current, updated];
+        });
+      }
+
+      if (eventName === 'complete') {
+        setJob((current) => current ? {
+          ...current,
+          status: typeof payload.status === 'string' ? payload.status as ResearchJob['status'] : current.status,
+          error_summary: typeof payload.error === 'string' ? payload.error : current.error_summary,
+        } : current);
+      }
+    };
+
+    const connect = async () => {
+      const initialJob = await loadJob();
       await loadSourceRuns();
       if (!active) return;
       setLoading(false);
+      if (!initialJob || ['completed', 'partial', 'failed'].includes(initialJob.status)) return;
 
-      if (jobData && (jobData.status === 'completed' || jobData.status === 'partial' || jobData.status === 'failed')) {
-        return;
+      while (active) {
+        try {
+          const headers: Record<string, string> = {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            Accept: 'text/event-stream',
+          };
+          if (lastEventId) headers['Last-Event-ID'] = lastEventId;
+
+          const response = await fetch(
+            `${supabaseUrl.replace(/\\/$/, '')}/functions/v1/research-events/${encodeURIComponent(jobId)}`,
+            { method: 'GET', headers, signal: controller.signal },
+          );
+          if (!response.ok || !response.body) {
+            throw new Error(`SSE connection failed: ${response.status}`);
+          }
+
+          retryDelay = 1000;
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let completed = false;
+
+          while (active && !completed) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            let boundary = buffer.indexOf('\\n\\n');
+            while (boundary !== -1) {
+              const block = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              let eventName = 'message';
+              const dataLines: string[] = [];
+
+              for (const line of block.split(/\\r?\\n/)) {
+                if (line.startsWith('id:')) lastEventId = line.slice(3).trim();
+                else if (line.startsWith('event:')) eventName = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+              }
+
+              if (dataLines.length > 0) {
+                try {
+                  applyEvent(eventName, JSON.parse(dataLines.join('\\n')) as Record<string, unknown>);
+                } catch {
+                  // Ignore malformed individual events; reconnect/replay will restore the latest snapshot.
+                }
+              }
+
+              if (eventName === 'complete') {
+                completed = true;
+                await loadJob();
+                await loadSourceRuns();
+                break;
+              }
+              boundary = buffer.indexOf('\\n\\n');
+            }
+          }
+
+          try { await reader.cancel(); } catch { /* stream already closed */ }
+          if (completed) return;
+        } catch (error) {
+          if (!active || controller.signal.aborted) return;
+          console.error('Research progress stream interrupted; reconnecting.');
+        }
+
+        if (active) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelay));
+          retryDelay = Math.min(retryDelay * 2, 10000);
+        }
       }
-      setTimeout(poll, 2000);
     };
 
-    poll();
-
+    void connect();
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [loadJob, loadSourceRuns]);
+  }, [jobId, loadJob, loadSourceRuns]);
 
   useEffect(() => {
     if (job && (job.status === 'completed' || job.status === 'partial')) {

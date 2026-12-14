@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "منصة البحث الذكي",
+  "short_name": "OUR AI RESEARCH",
+  "description": "منصة بحث وتحليل متعددة المصادر — عربية أولاً.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a7c66",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
