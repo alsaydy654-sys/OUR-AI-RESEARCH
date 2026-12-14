@@ -539,6 +539,15 @@ function generateExportHTML(job: ResearchJob, report: ReportContent): string {
   `).join('');
 
   const findings = report.keyFindings.map((f) => `<li>${escapeHtml(f.finding)}</li>`).join('');
+  const claimsAnalysis = (report.claimsAnalysis || []).map((claim) => `
+    <div class="decision-item">
+      <p><strong>${escapeHtml(claim.text)}</strong></p>
+      <p>حالة التحقق: ${escapeHtml(claim.verificationStatus)} · مستوى الثقة: ${escapeHtml(claim.confidenceLevel)}</p>
+      <p>${escapeHtml(claim.reasoning)}</p>
+      <p>حدود المعرفة: ${escapeHtml(claim.uncertainty)}</p>
+      <p>أدلة داعمة: ${claim.supportingCount} · أدلة معارضة: ${claim.contradictingCount}</p>
+    </div>
+  `).join('');
   const opportunities = report.opportunities.map((o) => `<li>${escapeHtml(o)}</li>`).join('');
   const recommendations = report.recommendations.map((r) => `<li>${escapeHtml(r)}</li>`).join('');
   const unknowns = report.unknowns.map((u) => `<li>${escapeHtml(u)}</li>`).join('');
@@ -634,6 +643,7 @@ ${decisions}
 <h2>13. قائمة المصادر وتواريخ الوصول</h2>
 <table><thead><tr><th>#</th><th>العنوان</th><th>النوع</th><th>تاريخ الوصول</th></tr></thead><tbody>${sourceRows}</tbody></table>
 
+${claimsAnalysis ? `<h2>تحليل الادعاءات</h2>${claimsAnalysis}` : ''}
 <div class="footer">المعيار الأعلى ليس طول التقرير؛ بل جودة الأدلة ووضوح حدود المعرفة.</div>
 </div>
 </body>
