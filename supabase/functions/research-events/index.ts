@@ -35,6 +35,7 @@ interface ProgressEvent {
     stageLabel?: string;
     progressPercent?: number;
     sourceName?: string;
+    sourceRunId?: string;
     sourceStatus?: string;
     sourceCount?: number;
     error?: string;
@@ -71,6 +72,9 @@ Deno.serve(async (req: Request) => {
       let lastStatus = "";
       let lastStage = -1;
       let closed = false;
+      // Keep deduplication state scoped to this stream/request.
+      // Include status so a source run can emit meaningful state transitions.
+      const sentSourceEvents = new Set<string>();
 
       const sendEvent = (event: string, data: Record<string, unknown>) => {
         if (closed) return;
@@ -115,10 +119,13 @@ Deno.serve(async (req: Request) => {
 
         if (runs) {
           for (const run of runs) {
+            sentSourceEvents.add(`${run.id}:${run.status}`);
             sendEvent("source_update", {
+              sourceRunId: run.id,
               sourceName: run.source_name,
               sourceStatus: run.status,
               sourceCount: run.result_count || 0,
+              error: run.error_message,
             });
           }
         }
@@ -168,10 +175,11 @@ Deno.serve(async (req: Request) => {
 
           if (runs) {
             for (const run of runs) {
-              const runKey = `${run.source_name}-${run.status}`;
+              const runKey = `${run.id}:${run.status}`;
               if (!sentSourceEvents.has(runKey)) {
                 sentSourceEvents.add(runKey);
                 sendEvent("source_update", {
+                  sourceRunId: run.id,
                   sourceName: run.source_name,
                   sourceStatus: run.status,
                   sourceCount: run.result_count || 0,
@@ -218,5 +226,3 @@ Deno.serve(async (req: Request) => {
     },
   });
 });
-
-const sentSourceEvents = new Set<string>();
