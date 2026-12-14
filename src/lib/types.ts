@@ -107,7 +107,22 @@ export type ReportContent = {
   executiveSummary: string;
   researchQuestion: string;
   scope: string;
-  keyFindings: { finding: string; evidenceCount: number }[];
+  keyFindings: {
+    finding: string;
+    evidenceCount: number;
+    verificationStatus?: 'verified' | 'partially_supported' | 'contradicted' | 'unverified';
+    confidenceLevel?: ConfidenceLevel;
+    reasoning?: string;
+  }[];
+  claimsAnalysis?: {
+    text: string;
+    verificationStatus: 'verified' | 'partially_supported' | 'contradicted' | 'unverified';
+    confidenceLevel: ConfidenceLevel;
+    reasoning: string;
+    uncertainty: string;
+    supportingCount: number;
+    contradictingCount: number;
+  }[];
   evidenceAndSources: { title: string; url: string; type: SourceType; excerpt: string; retrievedAt: string }[];
   marketAnalysis: string;
   competitors: string;

@@ -68,7 +68,7 @@ export default function HomeScreen({ onNavigate }: Props) {
 
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { runResearchPipeline } from '@/lib/researchEngine';
+import { createResearchJob } from '@/lib/researchEngine';
 import type { ResearchDepth } from '@/lib/types';
 
 function SearchForm({ onNavigate }: { onNavigate: (view: 'home' | 'progress' | 'report', jobId?: string) => void }) {
@@ -88,30 +88,8 @@ function SearchForm({ onNavigate }: { onNavigate: (view: 'home' | 'progress' | '
     setLoading(true);
 
     try {
-      const title = query.trim().substring(0, 80);
-      const { data, error: insertError } = await supabase
-        .from('research_jobs')
-        .insert({
-          title,
-          original_query: query.trim(),
-          scope: scope.trim() || null,
-          language: 'ar',
-          depth,
-          status: 'planning',
-          current_stage: 1,
-          progress_percent: 0,
-        })
-        .select()
-        .single();
-
-      if (insertError || !data) {
-        throw new Error('فشل إنشاء البحث');
-      }
-
-      const jobId = data.id;
+      const jobId = await createResearchJob(query.trim(), scope.trim() || null, depth);
       onNavigate('progress', jobId);
-
-      runResearchPipeline(jobId, query.trim(), scope.trim() || null, depth);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'حدث خطأ غير متوقع');
       setLoading(false);

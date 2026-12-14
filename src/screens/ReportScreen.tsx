@@ -393,19 +393,32 @@ export default function ReportScreen({ jobId, onNavigate }: Props) {
           </div>
         )}
 
-        {/* Claims summary */}
-        {claims.length > 0 && (
+        {/* Claims analysis from the orchestrator report, with legacy DB fallback */}
+        {((report.claimsAnalysis?.length || 0) > 0 || claims.length > 0) && (
           <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-6 mt-6">
             <h2 className="font-display text-lg font-bold text-neutral-900 mb-4">الادعاءات ومستويات الثقة</h2>
-            <div className="space-y-2">
-              {claims.map((c) => (
-                <div key={c.id} className="flex items-start justify-between gap-3 p-3 rounded-xl bg-neutral-50">
-                  <p className="text-sm text-neutral-700">{c.claim_text}</p>
+            <div className="space-y-3">
+              {report.claimsAnalysis?.length ? report.claimsAnalysis.map((claim, index) => (
+                <div key={`analysis-${index}`} className="p-3 rounded-xl bg-neutral-50">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-sm text-neutral-700">{claim.text}</p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <ConfidenceBadge level={claim.confidenceLevel} />
+                      <VerificationBadge status={claim.verificationStatus} />
+                    </div>
+                  </div>
+                  <p className="text-xs text-neutral-500 mt-2">{claim.reasoning}</p>
+                  {claim.uncertainty && <p className="text-xs text-amber-700 mt-1">حدود المعرفة: {claim.uncertainty}</p>}
+                  <p className="text-xs text-neutral-400 mt-1">
+                    أدلة داعمة: {claim.supportingCount} · أدلة معارضة: {claim.contradictingCount}
+                  </p>
+                </div>
+              )) : claims.map((claim) => (
+                <div key={claim.id} className="flex items-start justify-between gap-3 p-3 rounded-xl bg-neutral-50">
+                  <p className="text-sm text-neutral-700">{claim.claim_text}</p>
                   <div className="flex items-center gap-2 shrink-0">
-                    <ConfidenceBadge level={c.confidence_level} />
-                    {c.verification_status === 'conflicted' && (
-                      <span className="text-xs px-2 py-0.5 rounded bg-orange-100 text-orange-700">تعارض</span>
-                    )}
+                    <ConfidenceBadge level={claim.confidence_level} />
+                    <VerificationBadge status={claim.verification_status} />
                   </div>
                 </div>
               ))}
@@ -422,6 +435,26 @@ export default function ReportScreen({ jobId, onNavigate }: Props) {
       </div>
     </div>
   );
+}
+
+function VerificationBadge({ status }: { status: string }) {
+  const labels: Record<string, string> = {
+    verified: 'موثق',
+    partially_supported: 'مدعوم جزئياً',
+    contradicted: 'متعارض',
+    conflicted: 'متعارض',
+    pending: 'بانتظار التحقق',
+    unverified: 'غير متحقق',
+  };
+  const styles: Record<string, string> = {
+    verified: 'bg-emerald-100 text-emerald-700',
+    partially_supported: 'bg-amber-100 text-amber-700',
+    contradicted: 'bg-red-100 text-red-700',
+    conflicted: 'bg-red-100 text-red-700',
+    pending: 'bg-neutral-100 text-neutral-600',
+    unverified: 'bg-neutral-100 text-neutral-600',
+  };
+  return <span className={`text-xs px-2 py-0.5 rounded ${styles[status] || styles.unverified}`}>{labels[status] || labels.unverified}</span>;
 }
 
 function Section({ id, num, title, icon: Icon, children }: {
